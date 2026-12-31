@@ -1,10 +1,10 @@
 # 🔍 Homoglyph Detector Chrome Extension
 
-[![Version](https://img.shields.io/badge/version-1.0.3-blue.svg)](https://chromewebstore.google.com/detail/homoglyph-detector/lebfojooofeohniapabcoaoclidhhelb)
+[![Version](https://img.shields.io/badge/version-1.1.0-blue.svg)](https://github.com/pOH7/homoglyph-detector-extension/releases/tag/v1.1.0)
 [![Chrome Web Store](https://img.shields.io/badge/Chrome%20Web%20Store-Available-brightgreen.svg)](https://chromewebstore.google.com/detail/homoglyph-detector/lebfojooofeohniapabcoaoclidhhelb)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
 
-A Chrome extension that detects Unicode lookalike characters (homoglyphs) in web page content to help protect against phishing attacks and visual deception.
+A Chrome extension that highlights Unicode lookalikes (homoglyphs) and unusual invisible variation selectors in web pages, including displayed source code.
 
 ## What are Homoglyphs?
 
@@ -27,7 +27,7 @@ These can be used in:
 - 🚨 **Badge Notifications**: Displays count of suspicious characters in extension badge
 - ⚙️ **Easy Controls**: Enable/disable detection and manual scanning
 - 🧪 **Test Examples**: Built-in test page with common homoglyph examples
-- 🏪 **Chrome Web Store**: [Available for easy installation](https://chromewebstore.google.com/detail/homoglyph-detector/lebfojooofeohniapabcoaoclidhhelb) (v1.0.3)
+- 🏪 **Chrome Web Store**: [Available for easy installation](https://chromewebstore.google.com/detail/homoglyph-detector/lebfojooofeohniapabcoaoclidhhelb)
 
 ## Installation
 
@@ -59,6 +59,32 @@ These can be used in:
 5. **View Results**: Suspicious characters are highlighted in yellow with red underlines
 6. **Get Details**: Hover over highlighted characters to see detailed information
 7. **Badge Counter**: The extension badge shows the number of suspicious characters found
+
+### Reviewing invisible Unicode
+
+Variation selector detection requires version 1.1.0 or later. If the store still lists an earlier version, download the [GitHub release](https://github.com/pOH7/homoglyph-detector-extension/releases/latest) and load it unpacked.
+
+Some [GlassWorm variants](https://attack.mitre.org/software/S9010/) hide data in apparently empty strings. [Nikkei xTECH](https://xtech.nikkei.com/atcl/nxt/column/18/00989/040100204/) describes how these strings can pass unnoticed during code review. The detector checks both [Unicode variation selector blocks](https://www.unicode.org/versions/Unicode17.0.0/core-spec/chapter-23/#G19053), U+FE00–U+FE0F and U+E0100–U+E01EF.
+
+- A red `VS × 4` marks four consecutive selectors in one text node. A single unexpected selector shows its code point. Hover for a preview of up to six code points. The badge counts each flagged character.
+- The popup shows how many selectors were flagged out of all selectors found. **Find next** cycles through visible markers. **Show all selectors** also marks common variants in blue on this page without raising the badge count.
+- By default a single U+FE0E or U+FE0F after an emoji base, or U+FE00–U+FE02 or U+E0100–U+E01EF after an ideograph, counts as a common variant. This is a context heuristic. The detector always flags consecutive selectors within a text node.
+
+**Review flagged text before copying or running it.** The labels are visual aids. Copying the original text retains the invisible characters. The extension never decodes or runs the hidden data. A match alone cannot establish that a file is malicious.
+
+The extension checks text nodes in the current page, skipping scripts, styles and editable fields. It cannot inspect unloaded repository files, local dependencies or downloads.
+
+### Checking a local dependency directory
+
+To list files containing any of the 256 selectors, run one of these commands from the project root. Adjust `node_modules/` to the directory you want to inspect. Both commands include common emoji and ideographic variants.
+
+```sh
+# GNU grep with PCRE in a UTF-8 locale (use ggrep on macOS with GNU grep installed)
+grep -rlP '[\x{E0100}-\x{E01EF}\x{FE00}-\x{FE0F}]' node_modules/
+
+# ripgrep, including hidden and ignored files
+rg --hidden --no-ignore -l '[\x{E0100}-\x{E01EF}\x{FE00}-\x{FE0F}]' node_modules/
+```
 
 ## File Structure
 
@@ -104,7 +130,7 @@ The extension detects:
 
 ### Performance
 
-- Efficient scanning with debounced updates
+- Changes within a 500 ms window share a scan, even when the page updates continuously
 - Minimal impact on page loading performance
 - Uses mutation observers for dynamic content
 - Optimized text node traversal
@@ -130,9 +156,9 @@ The extension will highlight these suspicious characters:
 ## Testing
 
 1. Click the extension icon
-2. Click "Test on Example Page" to open the [GitHub Pages test page](https://poh7.github.io/homoglyph-detector-extension/test.html) with various homoglyphs
+2. Click "Open Test Page" to open the [GitHub Pages test page](https://poh7.github.io/homoglyph-detector-extension/test.html) with various homoglyphs
 3. Enable detection and click "Scan Current Page"
-4. Observe the highlighted suspicious characters
+4. In [the local test fixture](docs/test.html), expect 5 of 7 selectors flagged across two red markers. Choose "Show all selectors" for two additional blue markers. Clearing highlights should restore the original text.
 
 **Live Demo Pages:**
 - 🏠 [Project Homepage](https://poh7.github.io/homoglyph-detector-extension/) - Overview and features
@@ -177,6 +203,7 @@ The extension will highlight these suspicious characters:
    - Check console for debugging information
 
 2. **Automated Testing**
+   - Run `node --test` with Node.js 18 or newer. No packages need to be installed.
    - GitHub Actions runs validation on every commit
    - Includes manifest validation, JavaScript syntax checking, and security scans
 
@@ -194,7 +221,6 @@ Contributions welcome! Areas for improvement:
 
 **🏪 Official Extension Listing**: [Homoglyph Detector on Chrome Web Store](https://chromewebstore.google.com/detail/homoglyph-detector/lebfojooofeohniapabcoaoclidhhelb)
 
-- **Current Version**: 1.0.3
 - **Category**: Productivity & Security Tools
 - **Permissions**: Minimal (activeTab, storage only)
 - **Privacy**: No data collection, all processing local

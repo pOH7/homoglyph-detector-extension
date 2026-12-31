@@ -82,6 +82,17 @@
         </div>
         
         <div class="test-section">
+            <h3>Invisible variation selectors</h3>
+            <p>These samples contain only text. Hover over each marker to inspect the code points.</p>
+            <p>Four consecutive selectors in an apparently empty string should share one marker.</p>
+            <pre><code id="selector-run">const sample = "&#xFE00;&#xFE0F;&#xE0100;&#xE01EF;";</code></pre>
+            <p>One isolated selector between letters should show its code point.</p>
+            <code id="selector-single">a&#xE0100;b</code>
+            <p>Common variants stay unmarked by default. Use “Show all selectors” to inspect them.</p>
+            <code id="selector-common">&#x2764;&#xFE0F; &#x845B;&#xE0100;</code>
+        </div>
+
+        <div class="test-section">
             <h3>Basic Cyrillic Lookalikes</h3>
             <p>Normal: <code>master</code> - All Latin characters</p>
             <p>Suspicious: <code>ma&#1109;ter</code> - Contains Cyrillic '&#1109;' (U+0455)</p>

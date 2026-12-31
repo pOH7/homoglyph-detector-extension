@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Homoglyph Detector",
-  "version": "1.0.3",
-  "description": "Detects Unicode homoglyphs (lookalike characters) used in phishing attacks. Highlights suspicious Cyrillic/Greek characters.",
+  "version": "1.1.0",
+  "description": "Highlights Unicode lookalikes and suspicious invisible variation selectors in web pages and displayed source code.",
   "permissions": [
     "activeTab",
     "storage"

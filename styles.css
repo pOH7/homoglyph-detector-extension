@@ -40,6 +40,32 @@
   display: inline !important;
 }
 
+/* Keep the visible label out of the source text and clipboard. */
+.homoglyph-highlight[data-selector] {
+  display: inline-block !important;
+  background: #992621 !important;
+  color: white !important;
+  border: 0 !important;
+  padding: 0 4px !important;
+  margin: 0 2px !important;
+  border-radius: 4px !important;
+  font: 600 12px/1.4 ui-monospace, monospace !important;
+  white-space: nowrap !important;
+  direction: ltr !important;
+  animation: none !important;
+}
+
+.homoglyph-highlight[data-selector="common"] {
+  background: #36546b !important;
+}
+
+.homoglyph-highlight[data-selector]::after {
+  content: attr(data-label) !important;
+  position: static !important;
+  font: inherit !important;
+  opacity: 1 !important;
+}
+
 /* Different severity levels */
 .homoglyph-highlight[data-script*="Cyrillic"] {
   border-color: #e53935 !important;
@@ -71,10 +97,13 @@
 
 /* Print styles - hide highlights when printing */
 @media print {
-  .homoglyph-highlight {
+  .homoglyph-highlight,
+  .homoglyph-highlight[data-selector] {
     background: transparent !important;
     color: inherit !important;
     border: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
     animation: none !important;
   }
   

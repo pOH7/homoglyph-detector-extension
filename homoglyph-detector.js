@@ -67,14 +67,34 @@ class HomoglyphDetector {
   }
 
   detectHomoglyphs(text) {
+    if (!/[^\x00-\x7F]/.test(text)) return [];
     const results = [];
     const chars = Array.from(text);
     
     for (let i = 0; i < chars.length; i++) {
       const char = chars[i];
+      if (char.codePointAt(0) <= 0x7F) continue;
       const analysis = this.analyzeCharacter(char, i);
-      
-      if (analysis.isSuspicious) {
+
+      // A variation sequence has one selector. Group longer runs so even a
+      // large hidden string needs only one finding and one inline marker.
+      if (analysis.type === 'variation-selector') {
+        while (i + 1 < chars.length && this.isVariationSelector(chars[i + 1].codePointAt(0))) {
+          i++;
+        }
+        analysis.length = i + 1 - analysis.position;
+        if (analysis.length > 1) {
+          analysis.char = chars.slice(analysis.position, i + 1).join('');
+          analysis.reason = 'Consecutive variation selectors can hide data. Review this text before running it as code.';
+          analysis.confidence = 0.95;
+        } else if (this.isCommonVariant(chars[i - 1], analysis.codePoint)) {
+          analysis.isSuspicious = false;
+          analysis.reason = 'Common use of a variation selector after an emoji or ideograph.';
+          analysis.confidence = 0;
+        }
+      }
+
+      if (analysis.isSuspicious || analysis.type === 'variation-selector') {
         results.push(analysis);
       }
     }
@@ -95,6 +115,18 @@ class HomoglyphDetector {
   analyzeCharacter(char, position) {
     const codePoint = char.codePointAt(0);
     const script = this.getScript(codePoint);
+
+    if (this.isVariationSelector(codePoint)) {
+      return {
+        type: 'variation-selector',
+        char, position, codePoint, script,
+        length: 1,
+        isSuspicious: true,
+        reason: 'Invisible variation selector without a recognized base character.',
+        lookalikes: [],
+        confidence: 0.7
+      };
+    }
     
     // Check if character has lookalikes
     const lookalikes = this.findLookalikes(char);
@@ -139,6 +171,18 @@ class HomoglyphDetector {
     return lookalikes;
   }
 
+  isVariationSelector(codePoint) {
+    return (codePoint >= 0xFE00 && codePoint <= 0xFE0F) ||
+           (codePoint >= 0xE0100 && codePoint <= 0xE01EF);
+  }
+
+  // Recognize common contexts without bundling a full variation registry.
+  isCommonVariant(base, selector) {
+    if (!base) return false;
+    if (selector === 0xFE0E || selector === 0xFE0F) return /\p{Emoji}/u.test(base);
+    return (selector <= 0xFE02 || selector >= 0xE0100) && /\p{Ideographic}/u.test(base);
+  }
+
   getScript(codePoint) {
     if (codePoint >= 0x0000 && codePoint <= 0x007F) return 'Latin';
     if (codePoint >= 0x0080 && codePoint <= 0x00FF) return 'Latin-1';
@@ -156,16 +200,15 @@ class HomoglyphDetector {
     if (codePoint >= 0x2200 && codePoint <= 0x22FF) return 'Mathematical Operators';
     if (codePoint >= 0x2300 && codePoint <= 0x23FF) return 'Miscellaneous Technical';
     if (codePoint >= 0x1D400 && codePoint <= 0x1D7FF) return 'Mathematical Alphanumeric';
+    if (this.isVariationSelector(codePoint)) return 'Inherited';
     return 'Other';
   }
 
   analyzeScripts(text) {
     const scripts = new Set();
-    const chars = Array.from(text.replace(/\s+/g, '')); // Remove whitespace
-    
-    for (const char of chars) {
+    for (const char of text) {
       const script = this.getScript(char.codePointAt(0));
-      if (script !== 'Latin' && script !== 'General Punctuation') {
+      if (script !== 'Latin' && script !== 'General Punctuation' && script !== 'Inherited' && !/\s/.test(char)) {
         scripts.add(script);
       }
     }

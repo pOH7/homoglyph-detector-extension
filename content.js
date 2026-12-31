@@ -19,8 +19,13 @@ class HomoglyphScanner {
     this.detector = new HomoglyphDetector();
     this.isEnabled = true;
     this.highlightedElements = new Set();
+    this.showAllSelectors = false;
+    this.selectorCount = 0;
+    this.flaggedSelectorCount = 0;
+    this.selectorMarkers = [];
+    this.nextSelector = 0;
     this.observer = null;
-    this.scanDelay = 500; // Debounce delay in ms
+    this.scanDelay = 500;
     this.scanTimeout = null;
     
     this.init();
@@ -51,11 +56,18 @@ class HomoglyphScanner {
     chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
       switch (request.action) {
         case 'scan':
+          if (typeof request.showAllSelectors === 'boolean') {
+            this.showAllSelectors = request.showAllSelectors;
+          }
           this.scanPage();
           sendResponse({ success: true });
           break;
         case 'clear':
           this.clearHighlights();
+          sendResponse({ success: true });
+          break;
+        case 'findSelector':
+          this.findSelector();
           sendResponse({ success: true });
           break;
         case 'getStats':
@@ -77,43 +89,13 @@ class HomoglyphScanner {
 
   startScanning() {
     // Initial scan
-    this.debouncedScan();
+    this.scheduleScan();
 
     // Set up mutation observer for dynamic content
     if (!this.observer) {
-      this.observer = new MutationObserver((mutations) => {
-        let shouldScan = false;
-        
-        for (const mutation of mutations) {
-          if (mutation.type === 'childList' && mutation.addedNodes.length > 0) {
-            for (const node of mutation.addedNodes) {
-              // Skip our own highlighting changes
-              if (node.nodeType === Node.ELEMENT_NODE && 
-                  (node.className === 'homoglyph-highlight' || node.className === 'homoglyph-container')) {
-                continue;
-              }
-              
-              if (node.nodeType === Node.TEXT_NODE || 
-                  (node.nodeType === Node.ELEMENT_NODE && node.textContent && 
-                   !node.closest('.homoglyph-container'))) {
-                shouldScan = true;
-                break;
-              }
-            }
-          } else if (mutation.type === 'characterData') {
-            // Skip character data changes within our highlights
-            if (mutation.target.parentElement && 
-                !mutation.target.parentElement.closest('.homoglyph-container, .homoglyph-highlight')) {
-              shouldScan = true;
-            }
-          }
-        }
-        
-        if (shouldScan) {
-          this.debouncedScan();
-        }
-      });
-
+      // Our own edits are excluded during scan and clear. Page edits,
+      // including removal of a previously marked line, invalidate counts.
+      this.observer = new MutationObserver(() => this.scheduleScan());
       this.observer.observe(document.body, {
         childList: true,
         subtree: true,
@@ -129,21 +111,12 @@ class HomoglyphScanner {
     }
     
     this.clearHighlights();
-    
-    if (this.scanTimeout) {
-      clearTimeout(this.scanTimeout);
-      this.scanTimeout = null;
-    }
   }
 
-  debouncedScan() {
-    if (this.scanTimeout) {
-      clearTimeout(this.scanTimeout);
-    }
-    
-    this.scanTimeout = setTimeout(() => {
-      this.scanPage();
-    }, this.scanDelay);
+  scheduleScan() {
+    // Batch changes without postponing detection on continuously updating pages.
+    if (this.scanTimeout !== null) return;
+    this.scanTimeout = setTimeout(() => this.scanPage(), this.scanDelay);
   }
 
   scanPage() {
@@ -158,8 +131,8 @@ class HomoglyphScanner {
       this.observer.disconnect();
     }
     
-    // Clear previous highlights
-    this.clearHighlights();
+    // Publish only the final count when replacing a previous scan.
+    this.clearHighlights(false);
     
     // Get all text nodes
     const textNodes = this.getTextNodes(document.body);
@@ -174,7 +147,7 @@ class HomoglyphScanner {
     
     const endTime = performance.now();
     console.log(`HomoglyphScanner: Scan completed in ${(endTime - startTime).toFixed(2)}ms`);
-    console.log(`HomoglyphScanner: Found ${totalSuspicious} suspicious characters in ${totalScanned} total characters`);
+    console.log(`HomoglyphScanner: Found ${totalSuspicious} suspicious characters in ${totalScanned} UTF-16 code units`);
     
     // Reconnect observer if it was observing before
     if (wasObserving && this.observer) {
@@ -196,17 +169,12 @@ class HomoglyphScanner {
       NodeFilter.SHOW_TEXT,
       {
         acceptNode: (node) => {
-          // Skip script and style elements
+          // Never insert markup into scripts, styles or editable fields.
           const parent = node.parentElement;
-          if (parent && (parent.tagName === 'SCRIPT' || parent.tagName === 'STYLE')) {
+          if (parent && (parent.isContentEditable || parent.closest('script, style, textarea'))) {
             return NodeFilter.FILTER_REJECT;
           }
-          
-          // Skip nodes that are already highlighted
-          if (parent && parent.closest('.homoglyph-container, .homoglyph-highlight')) {
-            return NodeFilter.FILTER_REJECT;
-          }
-          
+
           // Skip empty or whitespace-only nodes
           if (!node.textContent.trim()) {
             return NodeFilter.FILTER_REJECT;
@@ -229,52 +197,37 @@ class HomoglyphScanner {
     const text = textNode.textContent;
     const results = this.detector.detectHomoglyphs(text);
     let suspiciousCount = 0;
-    
-    if (results.length > 0) {
-      // Create highlights for suspicious characters
-      const fragments = this.createHighlightFragments(text, results);
-      
-      // Check if we have any highlighted fragments (not just multiple fragments)
-      const hasHighlights = fragments.some(fragment => 
-        fragment.nodeType === Node.ELEMENT_NODE && 
-        fragment.className === 'homoglyph-highlight'
-      );
-      
-      if (hasHighlights) {
-        const parent = textNode.parentNode;
-        const container = document.createElement('span');
-        container.className = 'homoglyph-container';
-        
-        for (const fragment of fragments) {
-          container.appendChild(fragment);
-        }
-        
-        parent.replaceChild(container, textNode);
-        this.highlightedElements.add(container);
-        
-        suspiciousCount = results.filter(r => r.isSuspicious).length;
+    const highlights = [];
+    for (const result of results) {
+      const isSelector = result.type === 'variation-selector';
+      if (isSelector) {
+        this.selectorCount += result.length;
+        if (result.isSuspicious) this.flaggedSelectorCount += result.length;
+      }
+      if (result.isSuspicious) suspiciousCount += result.length ?? 1;
+      if (result.isSuspicious || (isSelector && this.showAllSelectors)) {
+        highlights.push(result);
       }
     }
-    
-    return {
-      suspiciousCount: suspiciousCount,
-      totalChars: text.length
-    };
+
+    if (highlights.length) {
+      const container = document.createElement('span');
+      container.className = 'homoglyph-container';
+      for (const fragment of this.createHighlightFragments(text, highlights)) {
+        container.appendChild(fragment);
+      }
+      textNode.replaceWith(container);
+      this.highlightedElements.add(container);
+    }
+    return { suspiciousCount, totalChars: text.length };
   }
 
   createHighlightFragments(text, results) {
     const fragments = [];
     let lastIndex = 0;
-    
-    // Convert text to array of code points for proper indexing
     const textArray = Array.from(text);
-    
-    // Sort results by position
-    const characterResults = results.filter(r => r.position !== undefined).sort((a, b) => a.position - b.position);
-    
-    for (const result of characterResults) {
-      if (!result.isSuspicious) continue;
-      
+
+    for (const result of results) {
       const position = result.position;
       
       // Add text before suspicious character
@@ -290,9 +243,17 @@ class HomoglyphScanner {
       span.title = this.createTooltip(result);
       span.dataset.codepoint = result.codePoint.toString();
       span.dataset.script = result.script;
-      
+      if (result.type === 'variation-selector') {
+        span.dataset.selector = result.isSuspicious ? 'flagged' : 'common';
+        span.dataset.label = result.length === 1
+          ? this.detector.getCharacterInfo(result.char).unicode
+          : `VS × ${result.length}`;
+        span.setAttribute('aria-label', span.title);
+        this.selectorMarkers.push(span);
+      }
+
       fragments.push(span);
-      lastIndex = position + 1;
+      lastIndex = position + (result.length ?? 1);
     }
     
     // Add remaining text
@@ -301,15 +262,21 @@ class HomoglyphScanner {
       fragments.push(document.createTextNode(remainingText));
     }
     
-    // If no highlights were created, return original text node
-    if (fragments.length === 0) {
-      fragments.push(document.createTextNode(text));
-    }
-    
     return fragments;
   }
 
   createTooltip(result) {
+    if (result.type === 'variation-selector') {
+      const preview = [];
+      for (const char of result.char) {
+        if (preview.length === 6) break;
+        preview.push(this.detector.getCharacterInfo(char).unicode);
+      }
+      const title = result.length === 1 ? 'Variation selector' : `${result.length} variation selectors`;
+      const suffix = result.length > preview.length ? ' …' : '';
+      return `${title}\n${preview.join(' ')}${suffix}\n${result.reason}`;
+    }
+
     let tooltip = `Suspicious character: '${result.char}'\n`;
     tooltip += `Unicode: U+${result.codePoint.toString(16).toUpperCase().padStart(4, '0')}\n`;
     tooltip += `Script: ${result.script}\n`;
@@ -322,7 +289,17 @@ class HomoglyphScanner {
     return tooltip;
   }
 
-  clearHighlights() {
+  findSelector() {
+    if (!this.selectorMarkers.length) return;
+    const marker = this.selectorMarkers[this.nextSelector % this.selectorMarkers.length];
+    this.nextSelector = (this.nextSelector + 1) % this.selectorMarkers.length;
+    marker.scrollIntoView({ block: 'center', inline: 'center' });
+    marker.animate([{ outline: '3px solid #2563eb' }, { outline: '3px solid transparent' }], 1800);
+  }
+
+  clearHighlights(resetBadge = true) {
+    clearTimeout(this.scanTimeout);
+    this.scanTimeout = null;
     for (const element of this.highlightedElements) {
       if (element.parentNode) {
         // Replace with plain text
@@ -332,6 +309,15 @@ class HomoglyphScanner {
       }
     }
     this.highlightedElements.clear();
+    this.selectorCount = 0;
+    this.flaggedSelectorCount = 0;
+    this.selectorMarkers = [];
+    // A manual clear must not trigger an immediate rescan of the restored text.
+    this.observer?.takeRecords();
+    if (resetBadge) {
+      this.nextSelector = 0;
+      this.updateBadge(0);
+    }
   }
 
   updateBadge(count) {
@@ -348,6 +334,9 @@ class HomoglyphScanner {
   getStats() {
     return {
       highlightedElements: this.highlightedElements.size,
+      selectorCount: this.selectorCount,
+      flaggedSelectorCount: this.flaggedSelectorCount,
+      showAllSelectors: this.showAllSelectors,
       isEnabled: this.isEnabled,
       isScanning: this.observer !== null
     };

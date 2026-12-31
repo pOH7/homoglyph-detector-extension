@@ -17,7 +17,7 @@
 class PopupController {
   constructor() {
     this.enabled = true;
-    this.stats = {};
+    this.tabId = null;
     
     this.init();
   }
@@ -66,6 +66,23 @@ class PopupController {
     // Scan button
     document.getElementById('scanButton').addEventListener('click', async () => {
       await this.scanCurrentTab();
+    });
+
+    document.getElementById('showAllSelectors').addEventListener('change', () => {
+      this.scanCurrentTab();
+    });
+
+    document.getElementById('findSelector').addEventListener('click', () => {
+      chrome.tabs.sendMessage(this.tabId, { action: 'findSelector' }, () => {
+        if (chrome.runtime.lastError) this.loadStats();
+      });
+    });
+
+    // Automatic scans and clearing also change the selector counts.
+    chrome.runtime.onMessage.addListener((message, sender) => {
+      if (message.action === 'updateBadge' && sender.tab?.id === this.tabId) {
+        this.loadStats();
+      }
     });
 
     // Clear button
@@ -120,20 +137,28 @@ class PopupController {
   async loadStats() {
     try {
       const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-      
+      this.tabId = tab.id;
+
       chrome.tabs.sendMessage(tab.id, { action: 'getStats' }, (response) => {
-        if (chrome.runtime.lastError) {
+        if (chrome.runtime.lastError || !response) {
           // Content script might not be loaded yet
           document.getElementById('highlightCount').textContent = '0';
           document.getElementById('scannerStatus').textContent = 'Not loaded';
+          document.getElementById('selectorCount').textContent = '-';
+          document.getElementById('selectorDetails').hidden = true;
           return;
         }
 
-        if (response) {
-          this.stats = response;
-          document.getElementById('highlightCount').textContent = response.highlightedElements || '0';
-          document.getElementById('scannerStatus').textContent = response.isScanning ? 'Active' : 'Inactive';
-        }
+        document.getElementById('highlightCount').textContent = response.highlightedElements || '0';
+        document.getElementById('scannerStatus').textContent = response.isScanning ? 'Active' : 'Inactive';
+        const { selectorCount, flaggedSelectorCount, showAllSelectors } = response;
+        document.getElementById('selectorCount').textContent = selectorCount
+          ? `${flaggedSelectorCount} of ${selectorCount} flagged` : '0';
+        document.getElementById('selectorDetails').hidden = !selectorCount;
+        document.getElementById('selectorWarning').hidden = !flaggedSelectorCount;
+        document.getElementById('showAllSelectors').checked = showAllSelectors;
+        document.getElementById('showAllLabel').hidden = selectorCount === flaggedSelectorCount;
+        document.getElementById('findSelector').hidden = !flaggedSelectorCount && !showAllSelectors;
       });
     } catch (error) {
       console.log('Could not load stats:', error);
@@ -152,7 +177,8 @@ class PopupController {
     try {
       const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
       
-      chrome.tabs.sendMessage(tab.id, { action: 'scan' }, (response) => {
+      const showAllSelectors = document.getElementById('showAllSelectors').checked;
+      chrome.tabs.sendMessage(tab.id, { action: 'scan', showAllSelectors }, (response) => {
         scanButton.textContent = originalText;
         scanButton.disabled = false;
 
@@ -161,12 +187,7 @@ class PopupController {
           return;
         }
 
-        if (response && response.success) {
-          // Refresh stats after a short delay
-          setTimeout(() => {
-            this.loadStats();
-          }, 500);
-        } else {
+        if (!response?.success) {
           this.showError('Scan failed. Please try again.');
         }
       });
@@ -196,12 +217,7 @@ class PopupController {
           return;
         }
 
-        if (response && response.success) {
-          // Refresh stats
-          setTimeout(() => {
-            this.loadStats();
-          }, 100);
-        } else {
+        if (!response?.success) {
           this.showError('Clear failed. Please try again.');
         }
       });

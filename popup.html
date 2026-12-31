@@ -15,9 +15,9 @@
 
     .header {
       text-align: center;
-      margin-bottom: 20px;
+      margin-bottom: 12px;
       border-bottom: 1px solid #e0e0e0;
-      padding-bottom: 16px;
+      padding-bottom: 12px;
     }
 
     .header h1 {
@@ -37,14 +37,14 @@
     }
 
     .controls {
-      margin-bottom: 20px;
-    }
-
-    .control-group {
-      margin-bottom: 16px;
+      display: grid;
+      grid-template-columns: 1.1fr 1fr;
+      gap: 8px;
+      margin-bottom: 12px;
     }
 
     .toggle-container {
+      grid-column: 1 / -1;
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -105,23 +105,22 @@
 
     .button {
       width: 100%;
-      padding: 10px 16px;
+      padding: 10px 4px;
       border: none;
       border-radius: 6px;
       font-size: 14px;
       font-weight: 500;
       cursor: pointer;
       transition: all 0.2s;
-      margin-bottom: 8px;
     }
 
     .button-primary {
-      background: #4CAF50;
+      background: #287b3a;
       color: white;
     }
 
     .button-primary:hover {
-      background: #45a049;
+      background: #1e652e;
     }
 
     .button-secondary {
@@ -138,7 +137,7 @@
       border-radius: 6px;
       padding: 16px;
       box-shadow: 0 1px 3px rgba(0,0,0,0.1);
-      margin-bottom: 16px;
+      margin-bottom: 12px;
     }
 
     .stats h3 {
@@ -170,7 +169,7 @@
       padding: 8px 12px;
       border-radius: 4px;
       font-size: 12px;
-      margin-bottom: 16px;
+      margin-bottom: 12px;
     }
 
     .status.enabled {
@@ -190,24 +189,47 @@
       background: currentColor;
     }
 
-    .examples {
-      background: white;
-      border-radius: 6px;
-      padding: 16px;
-      box-shadow: 0 1px 3px rgba(0,0,0,0.1);
-      margin-top: 16px;
+    .selector-warning {
+      background: #fff1ee;
+      color: #84251a;
+      border-radius: 4px;
+      padding: 8px 10px;
+      margin: 10px 0;
+      line-height: 1.4;
+      font-size: 13px;
     }
 
-    .examples h3 {
-      margin: 0 0 12px 0;
-      font-size: 14px;
-      color: #1a1a1a;
+    .selector-controls {
+      display: flex;
+      align-items: center;
+      font-size: 13px;
+    }
+
+    .selector-controls input {
+      vertical-align: middle;
+      margin: 0 4px 0 0;
+    }
+
+    #findSelector {
+      font: inherit;
+      font-weight: 500;
+      color: #245475;
+      background: #e8f2fa;
+      border: 0;
+      border-radius: 4px;
+      padding: 6px 10px;
+      cursor: pointer;
+      margin-left: auto;
+    }
+
+    #findSelector:hover {
+      background: #d4e7f7;
     }
 
     .footer {
       text-align: center;
-      margin-top: 16px;
-      padding-top: 16px;
+      margin-top: 8px;
+      padding-top: 12px;
       border-top: 1px solid #e0e0e0;
     }
 
@@ -225,7 +247,7 @@
 <body>
   <div class="header">
     <h1>🔍 Homoglyph Detector</h1>
-    <p>Detects Unicode lookalike characters</p>
+    <p>Detects lookalikes and invisible variation selectors</p>
   </div>
 
   <div class="status" id="status">
@@ -235,7 +257,7 @@
 
   <div class="controls">
     <div class="toggle-container">
-      <span class="toggle-label">Enable Detection</span>
+      <label class="toggle-label" for="enableToggle">Enable Detection</label>
       <label class="toggle">
         <input type="checkbox" id="enableToggle">
         <span class="slider"></span>
@@ -251,27 +273,35 @@
     </button>
   </div>
 
-  <div class="stats" id="stats">
-    <h3>📊 Statistics</h3>
+  <div class="stats" id="stats" aria-live="polite">
+    <h3>Current page</h3>
     <div class="stat-item">
-      <span class="stat-label">Highlighted Elements:</span>
+      <span class="stat-label">Highlighted elements</span>
       <span class="stat-value" id="highlightCount">-</span>
     </div>
     <div class="stat-item">
-      <span class="stat-label">Scanner Status:</span>
+      <span class="stat-label">Scanner status</span>
       <span class="stat-value" id="scannerStatus">-</span>
+    </div>
+    <div class="stat-item">
+      <span class="stat-label">Variation selectors</span>
+      <span class="stat-value" id="selectorCount">-</span>
+    </div>
+    <div id="selectorDetails" hidden>
+      <p id="selectorWarning" class="selector-warning" hidden>Invisible characters can hide data. Review the marked text before copying or running code.</p>
+      <div class="selector-controls">
+        <label id="showAllLabel">
+          <input type="checkbox" id="showAllSelectors">
+          Show all selectors
+        </label>
+        <button id="findSelector" hidden>Find next</button>
+      </div>
     </div>
   </div>
 
-  <div class="examples">
-    <h3>🧪 Try the Detector</h3>
-    <p style="margin: 8px 0; color: #666; font-size: 12px;">
-      Test the extension with real homoglyph examples
-    </p>
-    <button class="button button-secondary" id="testButton">
-      📝 Open Test Page
-    </button>
-  </div>
+  <button class="button button-secondary" id="testButton">
+    📝 Open Test Page
+  </button>
 
   <div class="footer">
     <a href="#" id="aboutLink">About this extension</a>

@@ -58,6 +58,9 @@ jobs:
           fi
         done
         echo "✅ All JavaScript files have valid syntax"
+
+    - name: Test Unicode detection
+      run: node --test
     
     - name: Check file structure
       run: |
@@ -191,7 +194,7 @@ jobs:
         # Copy extension files (exclude docs and GitHub files)
         cp manifest.json build/
         cp *.js build/
-        cp *.html build/
+        cp popup.html build/
         cp *.css build/
         cp *.png build/
         
@@ -217,7 +220,7 @@ jobs:
         body: |
           ## 🔍 Homoglyph Detector Extension
           
-          **Chrome extension for detecting Unicode lookalike characters and preventing phishing attacks.**
+          **Spot Unicode lookalikes and hidden variation selectors in web pages and source code.**
           
           ### 📦 Installation
           1. Download `homoglyph-detector-extension.zip`

@@ -99,7 +99,7 @@
     <div class="container">
         <div class="header">
             <h1>🔍 Homoglyph Detector</h1>
-            <p>Unicode Lookalike Character Detection Extension</p>
+            <p>Detect Unicode lookalikes and invisible variation selectors</p>
         </div>
         
         <div class="section">
@@ -113,6 +113,17 @@
             </div>
         </div>
         
+        <div class="section">
+            <h2>Invisible variation selectors</h2>
+            <p>Some <a href="https://attack.mitre.org/software/S9010/">GlassWorm variants</a> hide data in strings that look empty.
+            The extension checks U+FE00–U+FE0F and U+E0100–U+E01EF in page text. A red <code>VS × 4</code> marks four consecutive selectors. Hover to see their code points.</p>
+            <p>Use <strong>Find next</strong> to locate each marker. <strong>Show all selectors</strong> includes common emoji and ideographic variants in blue.</p>
+            <div class="warning">
+                <strong>Check before copying.</strong> The original text still contains the invisible characters.
+                A marker alone cannot establish whether the code is malicious. Only text loaded on this page is checked.
+            </div>
+        </div>
+
         <div class="section">
             <h2>How This Extension Works</h2>
             <ul>
